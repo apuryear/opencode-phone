@@ -116,7 +116,7 @@ function extractVoiceLine(response) {
  * @param {Object} options - Configuration options
  * @param {Object} options.audioForkServer - WebSocket audio fork server
  * @param {Object} options.whisperClient - Whisper transcription client
- * @param {Object} options.claudeBridge - Claude API bridge
+ * @param {Object} options.openCodeBridge - OpenCode API bridge
  * @param {Object} options.ttsService - TTS service
  * @param {number} options.wsPort - WebSocket port
  * @param {string} [options.initialContext] - Context for outbound calls (why we're calling)
@@ -128,7 +128,7 @@ async function runConversationLoop(endpoint, dialog, callUuid, options) {
   const {
     audioForkServer,
     whisperClient,
-    claudeBridge,
+    openCodeBridge,
     ttsService,
     wsPort,
     initialContext = null,
@@ -170,11 +170,11 @@ async function runConversationLoop(endpoint, dialog, callUuid, options) {
       await endpoint.play(greetingUrl);
     }
 
-    // Prime Claude with context if this is an outbound call (NON-BLOCKING)
+    // Prime OpenCode with context if this is an outbound call (NON-BLOCKING)
     // Fire-and-forget: we don't use the response, just establishing session context
     if (initialContext && callActive) {
-      logger.info('Priming Claude with outbound context (non-blocking)', { callUuid });
-      claudeBridge.query(
+      logger.info('Priming OpenCode with outbound context (non-blocking)', { callUuid });
+      openCodeBridge.query(
         `[SYSTEM CONTEXT - DO NOT REPEAT]: You just called the user to tell them: "${initialContext}". They have answered. Now listen to their response and help them.`,
         { callId: callUuid, devicePrompt: devicePrompt, isSystemPrime: true }
       ).catch(err => logger.warn('Prime query failed', { callUuid, error: err.message }));
@@ -354,9 +354,9 @@ async function runConversationLoop(endpoint, dialog, callUuid, options) {
         musicPlaying = true;
       }
 
-      // 3. Query Claude
-      logger.info('Querying Claude', { callUuid });
-      const claudeResponse = await claudeBridge.query(
+      // 3. Query OpenCode
+      logger.info('Querying OpenCode', { callUuid });
+      const openCodeResponse = await openCodeBridge.query(
         transcript,
         { callId: callUuid, devicePrompt: devicePrompt }
       );
@@ -370,16 +370,16 @@ async function runConversationLoop(endpoint, dialog, callUuid, options) {
         }
       }
 
-      // Check if call ended during Claude processing
+      // Check if call ended during OpenCode processing
       if (!callActive) {
-        logger.info('Call ended during Claude processing', { callUuid });
+        logger.info('Call ended during OpenCode processing', { callUuid });
         break;
       }
 
-      logger.info('Claude responded', { callUuid });
+      logger.info('OpenCode responded', { callUuid });
 
       // 5. Extract and play voice line
-      const voiceLine = extractVoiceLine(claudeResponse);
+      const voiceLine = extractVoiceLine(openCodeResponse);
       logger.info('Voice line', { callUuid, voiceLine });
 
       const responseUrl = await ttsService.generateSpeech(voiceLine, voiceId);
@@ -431,9 +431,9 @@ async function runConversationLoop(endpoint, dialog, callUuid, options) {
       audioForkServer.cancelExpectation(callUuid);
     }
 
-    // End Claude session
+    // End OpenCode session
     try {
-      await claudeBridge.endSession(callUuid);
+      await openCodeBridge.endSession(callUuid);
     } catch (e) {
       // Ignore
     }

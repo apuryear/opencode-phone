@@ -6,16 +6,16 @@ import { loadConfig, configExists, getInstallationType } from '../config.js';
 import { checkDocker, getContainerStatus } from '../docker.js';
 import { isServerRunning, getServerPid } from '../process-manager.js';
 import { validateElevenLabsKey, validateOpenAIKey } from '../validators.js';
-import { isReachable, checkClaudeApiServer as checkClaudeApiHealth } from '../network.js';
+import { isReachable, checkOpenCodeApiServer as checkOpenCodeApiHealth } from '../network.js';
 import { checkPort } from '../port-check.js';
 
 /**
- * Check if Claude CLI is installed
+ * Check if OpenCode CLI is installed
  * @returns {Promise<{installed: boolean, version?: string, error?: string}>}
  */
-async function checkClaudeCLI() {
+async function checkOpenCodeCLI() {
   return new Promise((resolve) => {
-    const child = spawn('claude', ['--version'], {
+    const child = spawn('opencode', ['--version'], {
       stdio: 'pipe'
     });
 
@@ -39,7 +39,7 @@ async function checkClaudeCLI() {
       } else {
         resolve({
           installed: false,
-          error: 'Claude CLI not found in PATH'
+          error: 'OpenCode CLI not found in PATH'
         });
       }
     });
@@ -47,7 +47,7 @@ async function checkClaudeCLI() {
     child.on('error', () => {
       resolve({
         installed: false,
-        error: 'Claude CLI not found'
+        error: 'OpenCode CLI not found'
       });
     });
   });
@@ -118,11 +118,11 @@ async function checkVoiceApp() {
 }
 
 /**
- * Check if claude-api-server is running
+ * Check if opencode-api-server is running
  * @param {number} port - Port to check
  * @returns {Promise<{running: boolean, pid?: number, healthy?: boolean, error?: string}>}
  */
-async function checkClaudeAPIServer(port) {
+async function checkOpenCodeAPIServer(port) {
   const running = await isServerRunning();
 
   if (!running) {
@@ -169,11 +169,11 @@ async function checkClaudeAPIServer(port) {
  * @returns {Promise<void>}
  */
 export async function doctorCommand() {
-  console.log(chalk.bold.cyan('\n🔍 Claude Phone Health Check\n'));
+  console.log(chalk.bold.cyan('\n🔍 OpenCode Phone Health Check\n'));
 
   if (!configExists()) {
     console.log(chalk.red('✗ Not configured'));
-    console.log(chalk.gray('  → Run "claude-phone setup" first\n'));
+    console.log(chalk.gray('  → Run "opencode-phone setup" first\n'));
     process.exit(1);
   }
 
@@ -216,7 +216,7 @@ export async function doctorCommand() {
     console.log(chalk.yellow('⚠ Some issues detected. Review the failures above.\n'));
     process.exit(1);
   } else {
-    console.log(chalk.red('✗ Multiple failures detected. Fix the issues above before using Claude Phone.\n'));
+    console.log(chalk.red('✗ Multiple failures detected. Fix the issues above before using OpenCode Phone.\n'));
     process.exit(1);
   }
 }
@@ -230,33 +230,33 @@ async function runApiServerChecks(config) {
   const checks = [];
   let passedCount = 0;
 
-  // Check Claude CLI
-  const claudeSpinner = ora('Checking Claude CLI...').start();
-  const claudeResult = await checkClaudeCLI();
-  if (claudeResult.installed) {
-    claudeSpinner.succeed(chalk.green(`Claude CLI installed (v${claudeResult.version})`));
+  // Check OpenCode CLI
+  const openCodeSpinner = ora('Checking OpenCode CLI...').start();
+  const openCodeResult = await checkOpenCodeCLI();
+  if (openCodeResult.installed) {
+    openCodeSpinner.succeed(chalk.green(`OpenCode CLI installed (v${openCodeResult.version})`));
     passedCount++;
   } else {
-    claudeSpinner.fail(chalk.red(`Claude CLI not found: ${claudeResult.error}`));
-    console.log(chalk.gray('  → Install Claude CLI: npm install -g @anthropic-ai/claude\n'));
+    openCodeSpinner.fail(chalk.red(`OpenCode CLI not found: ${openCodeResult.error}`));
+    console.log(chalk.gray('  → Install OpenCode CLI: npm install -g @anthropic-ai/opencode\n'));
   }
-  checks.push({ name: 'Claude CLI', passed: claudeResult.installed });
+  checks.push({ name: 'OpenCode CLI', passed: openCodeResult.installed });
 
-  // Check local Claude API server
-  const apiServerSpinner = ora('Checking Claude API server...').start();
-  const apiServerResult = await checkClaudeAPIServer(config.server.claudeApiPort);
+  // Check local OpenCode API server
+  const apiServerSpinner = ora('Checking OpenCode API server...').start();
+  const apiServerResult = await checkOpenCodeAPIServer(config.server.openCodeApiPort || config.server.claudeApiPort);
   if (apiServerResult.running && apiServerResult.healthy) {
-    apiServerSpinner.succeed(chalk.green(`Claude API server running (PID: ${apiServerResult.pid})`));
+    apiServerSpinner.succeed(chalk.green(`OpenCode API server running (PID: ${apiServerResult.pid})`));
     passedCount++;
   } else if (apiServerResult.running && !apiServerResult.healthy) {
-    apiServerSpinner.warn(chalk.yellow(`Claude API server running but unhealthy (PID: ${apiServerResult.pid})`));
+    apiServerSpinner.warn(chalk.yellow(`OpenCode API server running but unhealthy (PID: ${apiServerResult.pid})`));
     console.log(chalk.gray(`  → ${apiServerResult.error}\n`));
     passedCount++; // Count as partial pass
   } else {
-    apiServerSpinner.fail(chalk.red(`Claude API server not running: ${apiServerResult.error}`));
-    console.log(chalk.gray('  → Run "claude-phone start" to launch services\n'));
+    apiServerSpinner.fail(chalk.red(`OpenCode API server not running: ${apiServerResult.error}`));
+    console.log(chalk.gray('  → Run "opencode-phone start" to launch services\n'));
   }
-  checks.push({ name: 'Claude API server', passed: apiServerResult.running });
+  checks.push({ name: 'OpenCode API server', passed: apiServerResult.running });
 
   return { checks, passedCount };
 }
@@ -292,7 +292,7 @@ async function runVoiceServerChecks(config, isPiSplit) {
       passedCount++;
     } else {
       elevenLabsSpinner.fail(chalk.red(`ElevenLabs API failed: ${elevenLabsResult.error}`));
-      console.log(chalk.gray('  → Check your API key in ~/.claude-phone/config.json\n'));
+      console.log(chalk.gray('  → Check your API key in ~/.opencode-phone/config.json\n'));
     }
     checks.push({ name: 'ElevenLabs API', passed: elevenLabsResult.connected });
   }
@@ -306,7 +306,7 @@ async function runVoiceServerChecks(config, isPiSplit) {
       passedCount++;
     } else {
       openAISpinner.fail(chalk.red(`OpenAI API failed: ${openAIResult.error}`));
-      console.log(chalk.gray('  → Check your API key in ~/.claude-phone/config.json\n'));
+      console.log(chalk.gray('  → Check your API key in ~/.opencode-phone/config.json\n'));
     }
     checks.push({ name: 'OpenAI API', passed: openAIResult.connected });
   }
@@ -319,13 +319,11 @@ async function runVoiceServerChecks(config, isPiSplit) {
     passedCount++;
   } else {
     voiceAppSpinner.fail(chalk.red(`Voice-app container not running: ${voiceAppResult.error}`));
-    console.log(chalk.gray('  → Run "claude-phone start" to launch services\n'));
+    console.log(chalk.gray('  → Run "opencode-phone start" to launch services\n'));
   }
   checks.push({ name: 'Voice-app container', passed: voiceAppResult.running });
 
-  // Check API server reachability (voice-server mode)
-  if (isPiSplit) {
-    // Pi-split mode: Check API server IP reachability
+    // Check API server reachability (voice-server mode)
     const apiIpSpinner = ora('Checking API server IP reachability...').start();
     const apiServerIp = config.deployment.pi.macIp;
     const apiServerReachable = await isReachable(apiServerIp);
@@ -339,19 +337,19 @@ async function runVoiceServerChecks(config, isPiSplit) {
     }
     checks.push({ name: 'API server IP reachability', passed: apiServerReachable });
 
-    // Check Claude API server on remote server
-    const apiServerSpinner = ora('Checking Claude API server...').start();
-    const apiUrl = `http://${apiServerIp}:${config.server.claudeApiPort}`;
-    const apiHealth = await checkClaudeApiHealth(apiUrl);
+    // Check OpenCode API server on remote server
+    const apiServerSpinner = ora('Checking OpenCode API server...').start();
+    const apiUrl = `http://${apiServerIp}:${config.server.openCodeApiPort || config.server.claudeApiPort}`;
+    const apiHealth = await checkOpenCodeApiHealth(apiUrl);
 
     if (apiHealth.healthy) {
-      apiServerSpinner.succeed(chalk.green(`Claude API server healthy at ${apiUrl}`));
+      apiServerSpinner.succeed(chalk.green(`OpenCode API server healthy at ${apiUrl}`));
       passedCount++;
     } else {
-      apiServerSpinner.fail(chalk.red(`Claude API server not responding`));
-      console.log(chalk.gray(`  → Run "claude-phone api-server" on your API server\n`));
+      apiServerSpinner.fail(chalk.red(`OpenCode API server not responding`));
+      console.log(chalk.gray(`  → Run "opencode-phone api-server" on your API server\n`));
     }
-    checks.push({ name: 'Claude API server (remote)', passed: apiHealth.healthy });
+    checks.push({ name: 'OpenCode API server (remote)', passed: apiHealth.healthy });
 
     // Check drachtio port availability
     const drachtioPort = config.deployment.pi.drachtioPort || 5060;
@@ -375,15 +373,15 @@ async function runVoiceServerChecks(config, isPiSplit) {
     // Voice server mode (non-Pi): Check remote API server
     const apiServerIp = config.deployment.apiServerIp;
     const apiServerSpinner = ora('Checking remote API server...').start();
-    const apiUrl = `http://${apiServerIp}:${config.server.claudeApiPort}`;
-    const apiHealth = await checkClaudeApiHealth(apiUrl);
+    const apiUrl = `http://${apiServerIp}:${config.server.openCodeApiPort || config.server.claudeApiPort}`;
+    const apiHealth = await checkOpenCodeApiHealth(apiUrl);
 
     if (apiHealth.healthy) {
       apiServerSpinner.succeed(chalk.green(`API server healthy at ${apiUrl}`));
       passedCount++;
     } else {
       apiServerSpinner.fail(chalk.red(`API server not responding`));
-      console.log(chalk.gray(`  → Run "claude-phone api-server" on your API server\n`));
+      console.log(chalk.gray(`  → Run "opencode-phone api-server" on your API server\n`));
     }
     checks.push({ name: 'API server (remote)', passed: apiHealth.healthy });
   }
