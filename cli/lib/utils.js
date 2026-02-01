@@ -47,12 +47,12 @@ export function getLocalIP() {
 }
 
 /**
- * Check if Claude CLI is installed
+ * Check if OpenCode CLI is installed
  * @returns {Promise<boolean>}
  */
-export async function isClaudeInstalled() {
+export async function isOpenCodeInstalled() {
   return new Promise((resolve) => {
-    const check = spawn('which', ['claude']);
+    const check = spawn('which', ['opencode']);
     check.on('close', (code) => {
       resolve(code === 0);
     });

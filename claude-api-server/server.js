@@ -1,14 +1,14 @@
 /**
- * Claude HTTP API Server
+ * OpenCode HTTP API Server
  *
- * HTTP server that wraps Claude Code CLI with session management
+ * HTTP server that wraps OpenCode CLI with session management
  * Runs on the API server to handle voice interface queries
  *
  * Usage:
  *   node server.js
  *
  * Endpoints:
- *   POST /ask - Send a prompt to Claude (with optional callId for session)
+ *   POST /ask - Send a prompt to OpenCode (with optional callId for session)
  *   POST /end-session - Clean up session for a call
  *   GET /health - Health check
  */
@@ -29,15 +29,15 @@ const app = express();
 const PORT = process.env.PORT || 3333;
 
 /**
- * Build the full environment that Claude Code expects
- * This mimics what happens when you run `claude` in a terminal
+ * Build the full environment that OpenCode expects
+ * This mimics what happens when you run `opencode` in a terminal
  * with your zsh profile fully loaded.
  */
-function buildClaudeEnvironment() {
+function buildOpenCodeEnvironment() {
   const HOME = process.env.HOME || '/Users/networkchuck';
-  const PAI_DIR = path.join(HOME, '.claude');
+  const PAI_DIR = path.join(HOME, '.opencode');
 
-  // Load ~/.claude/.env (all API keys)
+  // Load ~/.opencode/.env (all API keys)
   const envPath = path.join(PAI_DIR, '.env');
   const paiEnv = {};
   if (fs.existsSync(envPath)) {
@@ -87,12 +87,12 @@ function buildClaudeEnvironment() {
     GOPATH: path.join(HOME, 'go'),
     PYENV_ROOT: path.join(HOME, '.pyenv'),
     BUN_INSTALL: path.join(HOME, '.bun'),
-    // CRITICAL: These tell Claude Code it's running in the proper environment
-    CLAUDECODE: '1',
-    CLAUDE_CODE_ENTRYPOINT: 'cli',
+    // CRITICAL: These tell OpenCode it's running in the proper environment
+    OPENCODE: '1',
+    OPENCODE_ENTRYPOINT: 'cli',
   };
 
-  // CRITICAL: Remove ANTHROPIC_API_KEY so Claude CLI uses subscription auth
+  // CRITICAL: Remove ANTHROPIC_API_KEY so OpenCode CLI uses subscription auth
   // If ANTHROPIC_API_KEY is set (even to placeholder), CLI tries API auth instead
   delete env.ANTHROPIC_API_KEY;
 
@@ -100,24 +100,24 @@ function buildClaudeEnvironment() {
 }
 
 // Pre-build the environment once at startup
-const claudeEnv = buildClaudeEnvironment();
-console.log('[STARTUP] Loaded environment with', Object.keys(claudeEnv).length, 'variables');
-console.log('[STARTUP] PATH includes:', claudeEnv.PATH.split(':').slice(0, 5).join(', '), '...');
+const openCodeEnv = buildOpenCodeEnvironment();
+console.log('[STARTUP] Loaded environment with', Object.keys(openCodeEnv).length, 'variables');
+console.log('[STARTUP] PATH includes:', openCodeEnv.PATH.split(':').slice(0, 5).join(', '), '...');
 
 // Log which API keys are available (without showing values)
-const apiKeys = Object.keys(claudeEnv).filter(k =>
+const apiKeys = Object.keys(openCodeEnv).filter(k =>
   k.includes('API_KEY') || k.includes('TOKEN') || k.includes('SECRET') || k === 'PAI_DIR'
 );
 console.log('[STARTUP] API keys loaded:', apiKeys.join(', '));
 
-// Session storage: callId -> claudeSessionId
+// Session storage: callId -> openCodeSessionId
 const sessions = new Map();
 
 // Model selection - Sonnet for balanced speed/quality
-const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-4-20250514';
+const OPENCODE_MODEL = process.env.OPENCODE_MODEL || 'claude-sonnet-4-20250514';
 
-function parseClaudeStdout(stdout) {
-  // Claude Code CLI may output JSONL; when it does, extract the `result` message.
+function parseOpenCodeStdout(stdout) {
+  // OpenCode CLI may output JSONL; when it does, extract the `result` message.
   // Otherwise, fall back to raw stdout.
   let response = '';
   let sessionId = null;
@@ -144,13 +144,13 @@ function parseClaudeStdout(stdout) {
   return { response, sessionId };
 }
 
-function runClaudeOnce({ fullPrompt, callId, timestamp }) {
+function runOpenCodeOnce({ fullPrompt, callId, timestamp }) {
   const startTime = Date.now();
 
   const args = [
     '--dangerously-skip-permissions',
     '-p', fullPrompt,
-    '--model', CLAUDE_MODEL
+    '--model', OPENCODE_MODEL
   ];
 
   if (callId) {
@@ -165,24 +165,24 @@ function runClaudeOnce({ fullPrompt, callId, timestamp }) {
   }
 
   return new Promise((resolve, reject) => {
-    const claude = spawn('claude', args, {
+    const opencode = spawn('opencode', args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: false,
-      env: claudeEnv
+      env: openCodeEnv
     });
 
     let stdout = '';
     let stderr = '';
 
-    claude.stdin.end();
-    claude.stdout.on('data', (data) => { stdout += data.toString(); });
-    claude.stderr.on('data', (data) => { stderr += data.toString(); });
+    opencode.stdin.end();
+    opencode.stdout.on('data', (data) => { stdout += data.toString(); });
+    opencode.stderr.on('data', (data) => { stderr += data.toString(); });
 
-    claude.on('error', (error) => {
+    opencode.on('error', (error) => {
       reject(error);
     });
 
-    claude.on('close', (code) => {
+    opencode.on('close', (code) => {
       const duration_ms = Date.now() - startTime;
       resolve({ code, stdout, stderr, duration_ms });
     });
@@ -269,7 +269,7 @@ app.post('/ask', async (req, res) => {
   const existingSession = callId ? sessions.get(callId) : null;
 
   console.log(`[${timestamp}] QUERY: "${prompt.substring(0, 100)}..."`);
-  console.log(`[${timestamp}] MODEL: ${CLAUDE_MODEL}`);
+  console.log(`[${timestamp}] MODEL: ${OPENCODE_MODEL}`);
   console.log(`[${timestamp}] SESSION: callId=${callId || 'none'}, existing=${existingSession || 'none'}`);
   console.log(`[${timestamp}] DEVICE PROMPT: ${devicePrompt ? 'Yes (' + devicePrompt.substring(0, 30) + '...)' : 'No'}`);
 
@@ -289,17 +289,17 @@ app.post('/ask', async (req, res) => {
     fullPrompt += VOICE_CONTEXT;
     fullPrompt += prompt;
 
-    const { code, stdout, stderr, duration_ms } = await runClaudeOnce({ fullPrompt, callId, timestamp });
+    const { code, stdout, stderr, duration_ms } = await runOpenCodeOnce({ fullPrompt, callId, timestamp });
 
     if (code !== 0) {
-      console.error(`[${new Date().toISOString()}] ERROR: Claude CLI exited with code ${code}`);
+      console.error(`[${new Date().toISOString()}] ERROR: OpenCode CLI exited with code ${code}`);
       console.error(`STDERR: ${stderr}`);
       console.error(`STDOUT: ${stdout.substring(0, 500)}`);
       const errorMsg = stderr || stdout || `Exit code ${code}`;
-      return res.json({ success: false, error: `Claude CLI failed: ${errorMsg}`, duration_ms });
+      return res.json({ success: false, error: `OpenCode CLI failed: ${errorMsg}`, duration_ms });
     }
 
-    const { response, sessionId } = parseClaudeStdout(stdout);
+    const { response, sessionId } = parseOpenCodeStdout(stdout);
 
     if (sessionId && callId) {
       sessions.set(callId, sessionId);
@@ -377,7 +377,7 @@ app.post('/ask-structured', async (req, res) => {
   });
 
   console.log(`[${timestamp}] STRUCTURED QUERY: "${String(prompt).substring(0, 100)}..."`);
-  console.log(`[${timestamp}] MODEL: ${CLAUDE_MODEL}`);
+  console.log(`[${timestamp}] MODEL: ${OPENCODE_MODEL}`);
   console.log(`[${timestamp}] SESSION: callId=${callId || 'none'}, existing=${callId ? (sessions.has(callId) ? 'yes' : 'no') : 'none'}`);
 
   try {
@@ -389,11 +389,11 @@ app.post('/ask-structured', async (req, res) => {
 
     for (let attempt = 0; attempt <= retries; attempt++) {
       attemptsMade = attempt + 1;
-      const { code, stdout, stderr, duration_ms } = await runClaudeOnce({ fullPrompt, callId, timestamp });
+      const { code, stdout, stderr, duration_ms } = await runOpenCodeOnce({ fullPrompt, callId, timestamp });
       totalDuration += duration_ms;
 
       if (code !== 0) {
-        lastError = `Claude CLI failed: ${stderr}`;
+        lastError = `OpenCode CLI failed: ${stderr}`;
         lastRaw = String(stdout || '').trim();
         return res.status(502).json({
           success: false,
@@ -404,7 +404,7 @@ app.post('/ask-structured', async (req, res) => {
         });
       }
 
-      const { response, sessionId } = parseClaudeStdout(stdout);
+      const { response, sessionId } = parseOpenCodeStdout(stdout);
       lastRaw = response;
 
       if (sessionId && callId) sessions.set(callId, sessionId);
@@ -487,7 +487,7 @@ app.post('/end-session', (req, res) => {
 app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
-    service: 'claude-api-server',
+    service: 'opencode-api-server',
     timestamp: new Date().toISOString()
   });
 });
@@ -498,10 +498,10 @@ app.get('/health', (req, res) => {
  */
 app.get('/', (req, res) => {
   res.json({
-    service: 'Claude HTTP API Server',
+    service: 'OpenCode HTTP API Server',
     version: '1.0.0',
     endpoints: {
-      'POST /ask': 'Send a prompt to Claude',
+      'POST /ask': 'Send a prompt to OpenCode',
       'POST /ask-structured': 'Send a prompt and return validated JSON (n8n)',
       'GET /health': 'Health check'
     }
@@ -511,11 +511,11 @@ app.get('/', (req, res) => {
 // Start server
 app.listen(PORT, '0.0.0.0', () => {
   console.log('='.repeat(64));
-  console.log('Claude HTTP API Server');
+  console.log('OpenCode HTTP API Server');
   console.log('='.repeat(64));
   console.log(`\nListening on: http://0.0.0.0:${PORT}`);
   console.log(`Health check: http://localhost:${PORT}/health`);
-  console.log('\nReady to receive Claude queries from voice interface.\n');
+  console.log('\nReady to receive OpenCode queries from voice interface.\n');
 });
 
 // Graceful shutdown

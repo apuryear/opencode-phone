@@ -1,6 +1,6 @@
 /**
  * Query API Routes
- * Express routes for programmatic Claude queries from n8n or other systems
+ * Express routes for programmatic OpenCode queries from n8n or other systems
  * Supports both text and structured JSON responses with device-specific context
  *
  * v2: Uses /ask-structured for JSON format, proper callId for skills access
@@ -14,10 +14,10 @@ const logger = require('./logger');
 const deviceRegistry = require('./device-registry');
 
 // Dependencies injected via setupRoutes()
-let claudeBridge = null;
+let openCodeBridge = null;
 
-// Claude API server URL (same as used by claudeBridge)
-const CLAUDE_API_URL = process.env.CLAUDE_API_URL || 'http://localhost:3333';
+// OpenCode API server URL (same as used by openCodeBridge)
+const OPENCODE_API_URL = process.env.OPENCODE_API_URL || process.env.CLAUDE_API_URL || 'http://localhost:3333';
 
 /**
  * Extract voice-friendly line from Claude response
@@ -262,7 +262,7 @@ router.post('/query', async (req, res) => {
       logger.info('Using /ask-structured endpoint for JSON format');
 
       const structuredResponse = await axios.post(
-        `${CLAUDE_API_URL}/ask-structured`,
+        `${OPENCODE_API_URL}/ask-structured`,
         {
           prompt: fullPrompt,
           callId,
@@ -294,19 +294,19 @@ router.post('/query', async (req, res) => {
         });
       }
     } else {
-      // Use /ask endpoint for text format (via claudeBridge)
-      // Check if Claude bridge is available
-      if (!claudeBridge) {
-        logger.error('Claude bridge not available');
+      // Use /ask endpoint for text format (via openCodeBridge)
+      // Check if OpenCode bridge is available
+      if (!openCodeBridge) {
+        logger.error('OpenCode bridge not available');
 
         return res.status(503).json({
           success: false,
           error: 'service_unavailable',
-          message: 'Claude API is not ready'
+          message: 'OpenCode API is not ready'
         });
       }
 
-      response = await claudeBridge.query(fullPrompt, {
+      response = await openCodeBridge.query(fullPrompt, {
         callId,
         devicePrompt,
         timeout
@@ -468,13 +468,13 @@ router.get('/device/:identifier', (req, res) => {
  * Setup routes with dependencies
  *
  * @param {Object} deps - Dependencies
- * @param {Object} deps.claudeBridge - Claude API bridge
+ * @param {Object} deps.openCodeBridge - OpenCode API bridge
  */
 function setupRoutes(deps) {
-  claudeBridge = deps.claudeBridge;
+  openCodeBridge = deps.openCodeBridge;
 
   logger.info('Query routes initialized', {
-    claudeBridge: !!claudeBridge
+    openCodeBridge: !!openCodeBridge
   });
 }
 

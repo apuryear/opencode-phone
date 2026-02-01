@@ -109,7 +109,7 @@ function extractVoiceLine(response) {
  * @param {Object} deviceConfig - Device configuration (name, prompt, voiceId, etc.) or null for default
  */
 async function conversationLoop(endpoint, dialog, callUuid, options, deviceConfig) {
-  const { ttsService, whisperClient, claudeBridge, wsPort, audioForkServer } = options;
+  const { ttsService, whisperClient, openCodeBridge, wsPort, audioForkServer } = options;
 
   let session = null;
   let forkRunning = false;
@@ -217,9 +217,9 @@ async function conversationLoop(endpoint, dialog, callUuid, options, deviceConfi
       });
       musicPlaying = true;
 
-      // Query Claude with device-specific prompt
-      console.log('[' + new Date().toISOString() + '] CLAUDE Querying (device: ' + deviceName + ')...');
-      const claudeResponse = await claudeBridge.query(
+      // Query OpenCode with device-specific prompt
+      console.log('[' + new Date().toISOString() + '] OPENCODE Querying (device: ' + deviceName + ')...');
+      const openCodeResponse = await openCodeBridge.query(
         transcript,
         { callId: callUuid, devicePrompt: devicePrompt }
       );
@@ -231,10 +231,10 @@ async function conversationLoop(endpoint, dialog, callUuid, options, deviceConfi
         } catch (e) {}
       }
 
-      console.log('[' + new Date().toISOString() + '] CLAUDE Response received');
+      console.log('[' + new Date().toISOString() + '] OPENCODE Response received');
 
       // Extract and play voice line with device voice
-      const voiceLine = extractVoiceLine(claudeResponse);
+      const voiceLine = extractVoiceLine(openCodeResponse);
       console.log('[' + new Date().toISOString() + '] VOICE: "' + voiceLine + '"');
 
       const responseUrl = await ttsService.generateSpeech(voiceLine, voiceId);
@@ -259,7 +259,7 @@ async function conversationLoop(endpoint, dialog, callUuid, options, deviceConfi
     console.log('[' + new Date().toISOString() + '] CONVERSATION Cleanup...');
 
     try {
-      await claudeBridge.endSession(callUuid);
+      await openCodeBridge.endSession(callUuid);
     } catch (e) {}
 
     if (forkRunning) {

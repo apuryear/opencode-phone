@@ -16,7 +16,7 @@ var sipHandler = require("./lib/sip-handler");
 var handleInvite = sipHandler.handleInvite;
 var extractCallerId = sipHandler.extractCallerId;
 var whisperClient = require("./lib/whisper-client");
-var claudeBridge = require("./lib/claude-bridge");
+var openCodeBridge = require("./lib/opencode-bridge");
 var ttsService = require("./lib/tts-service");
 
 // Multi-extension support
@@ -202,7 +202,7 @@ function initializeServers() {
     deviceRegistry: deviceRegistry,  // Required for device lookup
     audioForkServer: audioForkServer,
     whisperClient: whisperClient,
-    claudeBridge: claudeBridge,
+    openCodeBridge: openCodeBridge,
     ttsService: ttsService,
     wsPort: config.ws_port
   });
@@ -212,7 +212,7 @@ function initializeServers() {
 
   // ========== QUERY API ROUTES ==========
   setupQueryRoutes({
-    claudeBridge: claudeBridge
+    openCodeBridge: openCodeBridge
   });
 
   httpServer.app.use("/api", queryRouter);
@@ -244,7 +244,7 @@ function checkReadyState() {
         deviceRegistry: deviceRegistry,
         config: config,
         whisperClient: whisperClient,
-        claudeBridge: claudeBridge,
+        openCodeBridge: openCodeBridge,
         ttsService: ttsService,
         wsPort: config.ws_port,
         externalIp: config.external_ip
